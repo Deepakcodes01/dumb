@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smart Traffic Management System</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; }
+    #map { height: 450px; width: 80%; margin: 20px auto; }
+    #cameraFeed { width: 480px; height: 320px; margin-top: 20px; border-radius: 8px; }
+  </style>
+</head>
+
+<body>
+  <h2>🚦 Smart Traffic Management System</h2>
+  <button onclick="startStream()">Start Monitoring</button>
+
+  <div>
+    <video id="cameraFeed" autoplay controls></video>
+  </div>
+  <div id="map"></div>
+
+  <script>
+    const socket = io();
+    let map, trafficMarker, routeLine;
+
+    const CAMERA = JSON.parse('{{ camera|tojson|safe }}');
+
+    function startStream() {
+      fetch("/start_feed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: CAMERA.url, lat: CAMERA.lat, lon: CAMERA.lng })
+      });
+
+      document.getElementById("cameraFeed").src = CAMERA.url;
+
+      map = L.map('map').setView([CAMERA.lat, CAMERA.lng], 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      trafficMarker = L.marker([CAMERA.lat, CAMERA.lng]).addTo(map)
+        .bindPopup("Live Traffic Camera: " + CAMERA.name).openPopup();
+    }
+
+    socket.on('traffic_update', data => {
+      console.log("Traffic update:", data);
+      trafficMarker.bindPopup(`Traffic: ${data.traffic_level} <br> Vehicles: ${data.vehicle_count}`).openPopup();
+    });
+
+    socket.on('route_suggest', data => {
+      if (routeLine) map.removeLayer(routeLine);
+      routeLine = L.geoJSON(data.route, { color: 'red' }).addTo(map);
+      alert("🚨 Heavy Traffic Detected! Alternate route suggested.");
+    });
+  </script>
+</body>
+</html>
